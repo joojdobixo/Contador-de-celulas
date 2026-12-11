@@ -19,7 +19,7 @@ from celulas_watershed import processar_imagem
 
 
 def gerar_imagem_sintetica(caminho_saida="celulas_sinteticas.png",
-                             largura=500, altura=500, num_circulos=18, seed=42):
+                             largura=500, altura=500, num_circulos=18, seed=42, ruido=8):
     """Cria uma imagem com círculos brancos (simulando células) sobre fundo
     escuro, alguns propositalmente sobrepostos, para testar a separação
     do Watershed antes de partir para imagens reais de microscopia.
@@ -39,8 +39,9 @@ def gerar_imagem_sintetica(caminho_saida="celulas_sinteticas.png",
         cv2.circle(img, (cx, cy), raio, cor, -1)
 
     # um pouco de ruído para simular imperfeição de microscópio real
-    ruido = rng.normal(0, 8, img.shape).astype(np.int16)
-    img = np.clip(img.astype(np.int16) + ruido, 0, 255).astype(np.uint8)
+    if ruido > 0:
+        r = rng.normal(0, ruido, img.shape).astype(np.int16)
+        img = np.clip(img.astype(np.int16) + r, 0, 255).astype(np.uint8)
 
     cv2.imwrite(caminho_saida, img)
     return caminho_saida
