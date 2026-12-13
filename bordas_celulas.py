@@ -17,10 +17,19 @@ import cv2
 import numpy as np
 
 
-def carregar_cinza(caminho_imagem):
-    img = cv2.imread(caminho_imagem)
-    if img is None:
-        raise FileNotFoundError(f"Não foi possível abrir a imagem: {caminho_imagem}")
+def carregar_cinza(entrada):
+    """Aceita um caminho de arquivo OU uma imagem já carregada (array BGR).
+
+    A leitura via np.fromfile funciona com acentos no caminho do Windows
+    (ex.: "Área de Trabalho"), onde cv2.imread falha.
+    """
+    if isinstance(entrada, np.ndarray):
+        img = entrada
+    else:
+        dados = np.fromfile(entrada, dtype=np.uint8)
+        img = cv2.imdecode(dados, cv2.IMREAD_COLOR) if dados.size else None
+        if img is None:
+            raise FileNotFoundError(f"Não foi possível abrir a imagem: {entrada}")
     return img, cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
 
@@ -58,7 +67,7 @@ def limiares_automaticos(magnitude, razao_baixo=0.4):
     return razao_baixo * alto, alto
 
 
-def detectar_bordas(caminho_imagem, sigma=1.4, razao_baixo=0.4):
+def detectar_bordas(caminho_imagem, sigma=1.4, razao_baixo=0.4):  # caminho OU array
     """Pipeline completo de bordas. Retorna dict com os resultados."""
     img, cinza = carregar_cinza(caminho_imagem)
     magnitude, suave = magnitude_gradiente(cinza, sigma)

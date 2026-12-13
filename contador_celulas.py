@@ -16,7 +16,7 @@ Precisa dos arquivos bordas_celulas.py e celulas_watershed.py na mesma pasta.
 import cv2
 import numpy as np
 
-from bordas_celulas import detectar_bordas
+from bordas_celulas import detectar_bordas, carregar_cinza
 from celulas_watershed import (
     aplicar_watershed,
     contar_e_medir,
@@ -76,32 +76,77 @@ def desenhar_numerado(img, resultado_ws, celulas):
 
 
 def contar_celulas(caminho_imagem, sigma=1.4, janela=15, dist_min=4,
-                   area_minima=50):
-    """Executa tudo e devolve a imagem final, as medidas e as estatísticas."""
-    b = detectar_bordas(caminho_imagem, sigma=sigma)
-    img = b["original"]
+                   area_minima=50, margem=None, area_relativa=0.15,
+                   excluir_borda=False, fechamento=5):
+    """Executa tudo e devolve a imagem final, as medidas e as estatísticas.
 
-    mascara = mascara_das_bordas(b["bordas"])
+    margem         (px; padrão = 10% da imagem) acrescenta uma moldura de fundo em volta da imagem, para que
+                   células cortadas pela borda tenham contorno fechado.
+    area_relativa  descarta regiões menores que essa fração da área mediana
+                   (lascas do watershed, plaquetas, sujeira).
+    excluir_borda  se True, não conta células tocando a borda da imagem.
+    """
+    img0, _ = carregar_cinza(caminho_imagem)
+    h0, w0 = img0.shape[:2]
+    if margem is None:  # proporcional ao tamanho: cobre células grandes cortadas
+        margem = max(20, int(0.1 * max(h0, w0)))
+    # espelha a imagem na moldura: uma célula cortada pela borda ganha um
+    # contorno fechado, sem criar uma linha falsa no limite da imagem
+    img = cv2.copyMakeBorder(img0, margem, margem, margem, margem,
+                             cv2.BORDER_REFLECT)
+
+    b = detectar_bordas(img, sigma=sigma)
+    mascara = mascara_das_bordas(b["bordas"], fechamento)
     marcadores, dist = marcadores_por_picos(mascara, janela, dist_min)
     resultado_ws = aplicar_watershed(img, marcadores)
     celulas = contar_e_medir(resultado_ws, area_minima)
-    saida = desenhar_numerado(img, resultado_ws, celulas)
 
-    areas = [c["area_px2"] for c in celulas]
+    # só valem células que estão (em boa parte) dentro da imagem original;
+    # as cópias espelhadas que ficam inteiras na moldura são descartadas
+    interior = np.zeros(resultado_ws.shape, bool)
+    interior[margem:margem + h0, margem:margem + w0] = True
+    visiveis = []
+    for c in celulas:
+        reg = resultado_ws == c["rotulo"]
+        total = int(reg.sum())
+        dentro = int((reg & interior).sum())
+        if total == 0 or dentro / total < 0.4:
+            continue
+        c["area_px2"] = dentro              # área apenas da parte visível
+        c["toca_borda"] = bool((reg & ~interior).any())
+        visiveis.append(c)
+    celulas = visiveis
+
+    # descarta lascas muito pequenas em relação à célula típica
+    inteiras = [c["area_px2"] for c in celulas if not c["toca_borda"]]
+    if inteiras:
+        mediana = float(np.median(inteiras))
+        celulas = [c for c in celulas
+                   if c["toca_borda"] or c["area_px2"] >= area_relativa * mediana]
+    if excluir_borda:
+        celulas = [c for c in celulas if not c["toca_borda"]]
+
+    saida = desenhar_numerado(img, resultado_ws, celulas)[margem:margem + h0, margem:margem + w0]
+
+    # a área de uma célula cortada inclui parte espelhada: fica fora das médias
+    areas = [c["area_px2"] for c in celulas if not c["toca_borda"]] or \
+            [c["area_px2"] for c in celulas]
     estatisticas = {
         "num_celulas": len(celulas),
+        "num_tocando_borda": sum(c["toca_borda"] for c in celulas),
         "area_media_px2": float(np.mean(areas)) if areas else 0.0,
         "area_desvio_px2": float(np.std(areas)) if areas else 0.0,
         "area_min_px2": float(np.min(areas)) if areas else 0.0,
         "area_max_px2": float(np.max(areas)) if areas else 0.0,
     }
 
+    rec = lambda a: a[margem:margem + h0, margem:margem + w0]
     return {
         "saida": saida,
         "celulas": celulas,
         "estatisticas": estatisticas,
-        "bordas": b["bordas"],
-        "mascara": mascara,
-        "distancia": dist,
-        "original": img,
+        "bordas": rec(b["bordas"]),
+        "mascara": rec(mascara),
+        "distancia": rec(dist),
+        "original": img0,
     }

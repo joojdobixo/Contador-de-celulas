@@ -1,0 +1,13 @@
+CONTADOR DE CELULAS - UNIR/DACC 2026.2
+
+PARA USAR:
+1. Extraia esta pasta inteira (nao rode de dentro do zip).
+2. Precisa do Python instalado (python.org), com a opcao "Add Python to PATH" marcada.
+3. De duplo clique em iniciar_app.bat. Na primeira vez ele instala as bibliotecas
+   e abre o app (pode demorar um pouco).
+
+PARA GERAR UM .EXE (opcional, para levar a outro computador sem Python):
+- De duplo clique em criar_exe.bat. O arquivo ficara em dist\ContadorDeCelulas.exe
+
+COMO USAR O APP:
+Abrir imagem -> Contar celulas -> (ajuste os controles se preciso) -> Salvar resultado.

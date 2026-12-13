@@ -31,6 +31,11 @@ def ler_imagem(caminho):
     return img
 
 
+def impar(v):
+    v = int(round(v))
+    return v if v % 2 else v + 1
+
+
 def para_tk(img_bgr, caixa=PAINEL):
     rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
     pil = Image.fromarray(rgb)
@@ -42,7 +47,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Contador de Células — UNIR/DACC")
-        self.geometry("1200x720")
+        self.geometry("1320x740")
         self.img = None
         self.resultado = None
 
@@ -54,12 +59,13 @@ class App(tk.Tk):
         self.status = ttk.Label(topo, text="Abra uma imagem para começar.")
         self.status.pack(side="left", padx=16)
 
-        ctrl = ttk.LabelFrame(self, text="Ajustes (mexa e clique em Contar células)", padding=8)
+        ctrl = ttk.LabelFrame(self, text="Ajustes (mexa e clique em Contar células). Contorno com falhas? Aumente o fechamento.", padding=8)
         ctrl.pack(fill="x", padx=8)
         self.sigma = self._slider(ctrl, "Suavização (sigma)", 0.0, 4.0, 1.4, 0.1, 0)
         self.janela = self._slider(ctrl, "Janela do centro", 5, 41, 15, 2, 1)
         self.dist_min = self._slider(ctrl, "Distância mínima da borda", 1, 15, 4, 1, 2)
         self.area_min = self._slider(ctrl, "Área mínima (px²)", 10, 1000, 50, 10, 3)
+        self.fechamento = self._slider(ctrl, "Fechamento do contorno", 3, 21, 5, 2, 4)
 
         paineis = ttk.Frame(self, padding=8)
         paineis.pack(fill="both", expand=True)
@@ -83,7 +89,7 @@ class App(tk.Tk):
             var.set(v)
             val.config(text=f"{v:g}")
 
-        ttk.Scale(quadro, from_=ini, to=fim, variable=var, length=220,
+        ttk.Scale(quadro, from_=ini, to=fim, variable=var, length=200,
                   command=atualiza).pack(side="left")
         val.pack(side="left")
         return var
@@ -117,7 +123,8 @@ class App(tk.Tk):
         try:
             r = contar_celulas(self.img, sigma=float(self.sigma.get()), janela=janela,
                                dist_min=float(self.dist_min.get()),
-                               area_minima=int(self.area_min.get()))
+                               area_minima=int(self.area_min.get()),
+                               fechamento=impar(self.fechamento.get()))
         except Exception as e:
             messagebox.showerror("Erro", f"Falha ao processar.\n{e}")
             self.status.config(text="Erro.")
