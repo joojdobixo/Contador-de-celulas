@@ -1,152 +1,162 @@
-# Rastreador de Contornos e Medição de Objetos
+# Contador de Células
 
-### Projeto de Extensão — Cálculo III (DIN00018) | UNIR/DACC 2026.2
+Aplicativo em Python que conta e mede células em imagens de microscopia usando conceitos de Cálculo III: gradiente, campos escalares, pontos críticos e integral dupla.
 
+Projeto de Extensão da disciplina **Cálculo III (DIN00018)**, Departamento Acadêmico de Ciência da Computação (DACC), Fundação Universidade Federal de Rondônia (UNIR), semestre 2026.2.
 
----
+> **Uso educacional.** Esta ferramenta é demonstrativa e não deve ser usada para diagnóstico médico.
 
-## Tema
+- Vídeo de demonstração: [Google Drive](https://drive.google.com/file/d/1riBwz6PxH7RVaIHIw56AAj3Fi4F-s8ug/view?usp=sharing)
 
-Aplicação de **Processamento de Imagens e Visão Computacional** que detecta o contorno de um objeto em uma imagem e calcula automaticamente sua **área**, **perímetro** e **centro de massa**, utilizando funções prontas da biblioteca OpenCV.
+![Painel de etapas gerado pelo aplicativo](docs/painel_etapas_exemplo.png)
 
-**Fundamentação matemática (Cálculo III):**
+*Painel gerado pelo botão **Ver etapas** em uma imagem real de hemácias: original, bordas, células preenchidas, mapa de distâncias, resultado numerado e histograma das áreas.*
 
-- Gradiente (∇f) → base da detecção de bordas (operador Sobel/Canny)
-- Teorema de Green → base conceitual do cálculo de área de uma região delimitada por uma curva fechada (∮ (x dy − y dx)/2)
-- Integral de linha (∮ ds) → base conceitual do cálculo de perímetro
-- Integrais duplas (∬ x dA, ∬ y dA) → base conceitual do cálculo do centroide
+## O que o programa faz
 
-> Mesmo usando as funções prontas da biblioteca, cada etapa do pipeline corresponde a um conceito específico de Cálculo III, que deve ser explicado no relatório e na apresentação.
-> 
+Você abre uma imagem de células e o programa devolve:
 
----
+- o **número de células**, inclusive de células encostadas umas nas outras;
+- a **área de cada célula** (em pixels) e a área média, mínima e máxima;
+- uma imagem com as fronteiras desenhadas e as células numeradas;
+- um painel com as etapas do processamento, que pode ser salvo em PNG.
 
-## Bibliotecas Utilizadas
+## Como funciona
 
-| Biblioteca | Função no projeto |
-| --- | --- |
-| `opencv-python` (cv2) | Leitura de imagem, detecção de bordas, extração e medição de contornos |
-| `numpy` | Manipulação de arrays e operações auxiliares |
-| `matplotlib` | Visualização dos resultados (opcional, para o relatório) |
+A imagem em tons de cinza é tratada como uma função f(x, y) que dá o brilho de cada ponto. O processamento tem seis passos:
 
-Instalação:
+| Etapa | O que faz | Conceito de Cálculo |
+|---|---|---|
+| 1. Preparar | Converte para cinza e suaviza o ruído com um filtro gaussiano | Convolução (integral discretizada) |
+| 2. Bordas | Mede a variação de brilho entre pixels vizinhos e marca as bordas (Canny com limiares automáticos) | Vetor gradiente, derivadas parciais |
+| 3. Preencher | Fecha pequenas falhas nos contornos e preenche o interior | Região delimitada por curva fechada |
+| 4. Centros | Calcula, para cada ponto, a distância até o fundo e procura os picos desse mapa | Campo escalar, máximos locais (pontos críticos) |
+| 5. Separar | Watershed: cada região cresce a partir do seu centro e a fronteira fica onde duas regiões se encontram | Superfície com vales e cristas |
+| 6. Medir | Conta as regiões e soma os pixels de cada uma | Integral dupla discretizada |
+
+As duas equações centrais:
+
+$$\nabla f(x,y)=\left(\frac{\partial f}{\partial x},\,\frac{\partial f}{\partial y}\right),\qquad A_i=\iint_{R_i}dA\approx\sum_{p\in R_i}1$$
+
+Os limiares do Canny são calculados automaticamente a partir da própria imagem (método de Otsu sobre o módulo do gradiente), e não precisam de ajuste manual.
+
+## Instalação
+
+**Requisitos:** Python 3 instalado (com a opção *Add Python to PATH* marcada no instalador). O Tkinter já vem junto com o Python no Windows.
+
+1. Baixe o repositório (botão **Code > Download ZIP**) e extraia **todos** os arquivos na mesma pasta. Não rode de dentro do ZIP.
+2. Instale as bibliotecas:
 
 ```bash
-pip install opencv-python numpy matplotlib
+pip install -r requirements_app.txt
 ```
 
----
+## Como usar
 
-## Passo a Passo (usando funções da biblioteca)
+### Opção 1: aplicativo com janela (sem terminal)
 
-### Passo 1 — Carregar a imagem
+No Windows, dê duplo clique em `iniciar_app.bat`. Ele instala as bibliotecas e abre o aplicativo.
 
-```python
-import cv2
+Pelo terminal, o equivalente é:
 
-img = cv2.imread("objeto.jpg")
-img_cinza = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+```bash
+python app_contador.py
 ```
 
-**Conceito relacionado:** conversão da imagem para função escalar f(x, y) de intensidade.
+Na janela:
 
----
+1. Clique em **Abrir imagem** e escolha a foto.
+2. Clique em **Contar células**.
+3. Se o resultado não ficar bom, mexa nos controles e conte de novo.
+4. Clique em **Ver etapas** para ver o painel do processamento, e em **Salvar resultado** para gravar a imagem numerada.
 
-### Passo 2 — Suavizar a imagem (reduzir ruído)
+Imagens maiores que 1600 pixels no lado maior são reduzidas automaticamente.
 
-```python
-img_suave = cv2.GaussianBlur(img_cinza, (5, 5), 0)
+### Os cinco controles
+
+| Controle | O que muda | Quando mexer |
+|---|---|---|
+| Suavização (sigma) | Quanto ruído é apagado antes de procurar bordas | Imagem granulada: aumente |
+| Janela do centro | Vizinhança em que um ponto precisa ser o máximo do mapa de distâncias para ser centro de célula | Células grandes: aumente. Contando células a mais: aumente. Perdendo células pequenas: diminua |
+| Distância mínima da borda | Ignora centros muito perto da borda | Contando células a mais: aumente |
+| Área mínima (px²) | Descarta regiões pequenas demais | Sujeira sendo contada: aumente |
+| Fechamento do contorno | Tamanho das falhas de contorno que são fechadas antes do preenchimento | Células com contorno incompleto ficam sem número: aumente |
+
+Valores padrão: sigma 1,4; janela 15; distância mínima 4; área mínima 50; fechamento 5.
+
+Os valores ideais **dependem do tamanho das células na imagem**. Por exemplo, em uma imagem grande de hemácias (cerca de 1600 pixels de largura, células de uns 120 pixels), os valores sigma 2,0, janela 41, distância mínima 8, área mínima 500 e fechamento 15 funcionaram bem.
+
+### Opção 2: gerar um executável (.exe)
+
+Para levar o programa a um computador sem Python, dê duplo clique em `criar_exe.bat`. Depois de alguns minutos, o arquivo `dist/ContadorDeCelulas.exe` é criado e abre sem terminal. O Windows Defender pode reclamar de executáveis gerados pelo PyInstaller; basta permitir a execução.
+
+### Opção 3: scripts de demonstração
+
+Estes scripts usam o Matplotlib (`pip install -r requirements.txt`) e geram imagens de teste sintéticas se você não informar uma imagem:
+
+```bash
+python demo_contador.py              # contador completo, imagem sintética
+python demo_contador.py imagem.jpg   # contador com uma imagem sua
+python demo_bordas.py                # só a detecção de bordas, comparada com o Sobel simples
 ```
 
-**Conceito relacionado:** aproximação/suavização local, associada à ideia de série de Taylor para atenuar variações bruscas indesejadas (ruído).
+Eles salvam `contagem_resultado.png`, `contagem_pipeline.png`, `bordas_comparacao.png` e `bordas_resultado.png` na pasta.
 
----
+## Resultados
 
-### Passo 3 — Detectar bordas (gradiente)
+![Comparação de métodos de borda em imagem sintética](docs/bordas_comparacao.png)
 
-```python
-bordas = cv2.Canny(img_suave, 50, 150)
-```
+**Detecção de bordas (imagens sintéticas).** Medimos a qualidade das bordas com o F1 (uma nota de 0 a 1 que combina precisão e revocação), comparando com as bordas exatas:
 
-**Conceito relacionado:** o operador de Canny internamente calcula o **vetor gradiente** ∇f = (∂f/∂x, ∂f/∂y) e sua magnitude, identificando onde a intensidade muda bruscamente.
+| Ruído adicionado | F1 do Sobel com limiar fixo | F1 do Canny com limiares automáticos |
+|---|---|---|
+| 0 | 1,00 | 1,00 |
+| 8 | 0,74 | 1,00 |
+| 20 | 0,15 | 1,00 |
+| 35 | 0,13 | 1,00 |
 
----
+**Contagem em imagens reais de sangue.** Foram testadas quatro imagens. Em uma delas (hemácias bem separadas), usamos como referência um método simples baseado em cor, que deu 66 células. Com os parâmetros padrão o programa achou 60 delas, e com os parâmetros ajustados achou as 66, contando 72 no total. Nas outras três imagens, as células coladas foram separadas, mas algumas células cortadas pela borda ficaram de fora, e plaquetas e glóbulos brancos foram contados junto.
 
-### Passo 4 — Extrair o contorno do objeto
+## Limitações
 
-```python
-contornos, _ = cv2.findContours(
-    bordas, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
-)
-maior_contorno = max(contornos, key=cv2.contourArea)
-```
+- Os parâmetros foram ajustados olhando as próprias imagens de teste, então **o erro em imagens novas ainda não foi medido**. Os resultados também não foram comparados com uma contagem manual feita por especialista.
+- Os valores dos controles mudam de uma imagem para outra.
+- O programa não distingue tipos de célula: plaquetas, glóbulos brancos e hemácias deformadas podem ser contados junto com as hemácias.
+- Em imagens pequenas com células grandes, parte das células cortadas pela borda pode ficar de fora.
+- Células muito sobrepostas e com a mesma intensidade não geram borda entre si e podem ser contadas como uma só.
 
-**Conceito relacionado:** a curva fechada C resultante é o caminho de integração usado nas próximas etapas (Green e integral de linha).
+**Próximos passos:** validar com bancos abertos de imagens de microscopia, medir o erro contra uma contagem manual, escolher os parâmetros automaticamente a partir do tamanho das células, classificar os tipos de célula e converter pixels em unidades reais.
 
----
+## Estrutura do repositório
 
-### Passo 5 — Calcular área, perímetro e centroide
+| Arquivo | Para que serve |
+|---|---|
+| `app_contador.py` | Janela do aplicativo |
+| `contador_celulas.py` | Junta bordas, centros, separação e contagem |
+| `bordas_celulas.py` | Detecção de bordas (gradiente e Canny automático) |
+| `celulas_watershed.py` | Watershed e medição da área de cada célula |
+| `demo.py` | Gera a imagem sintética de teste |
+| `demo_bordas.py` | Demonstração e comparação dos métodos de borda |
+| `demo_contador.py` | Demonstração do contador completo |
+| `iniciar_app.bat` | Abre o aplicativo com duplo clique (Windows) |
+| `criar_exe.bat` | Gera o executável (Windows) |
+| `requirements_app.txt` | Bibliotecas do aplicativo |
+| `requirements.txt` | Bibliotecas dos scripts de demonstração |
 
-```python
-area = cv2.contourArea(maior_contorno)
-perimetro = cv2.arcLength(maior_contorno, closed=True)
+Os módulos dependem uns dos outros, então todos os arquivos `.py` precisam ficar na mesma pasta.
 
-momentos = cv2.moments(maior_contorno)
-cx = int(momentos["m10"] / momentos["m00"])
-cy = int(momentos["m01"] / momentos["m00"])
-```
+## Referências
 
-| Função da biblioteca | Conceito de Cálculo III correspondente |
-| --- | --- |
-| `cv2.contourArea()` | Teorema de Green: A = ∮ (x dy − y dx) / 2 |
-| `cv2.arcLength()` | Integral de linha: ∮ ds |
-| `cv2.moments()` | Integrais duplas de massa/centroide: x̄ = (1/A)∬x dA, ȳ = (1/A)∬y dA |
+- GUIDORIZZI, H. L. *Um Curso de Cálculo*. Vol. 2 e 3. 5. ed. Rio de Janeiro: LTC, 2002.
+- STEWART, J. *Cálculo*. Vol. 2. 8. ed. São Paulo: Cengage Learning, 2016.
+- CANNY, J. A computational approach to edge detection. *IEEE Transactions on Pattern Analysis and Machine Intelligence*, v. 8, n. 6, p. 679-698, 1986.
+- OTSU, N. A threshold selection method from gray-level histograms. *IEEE Transactions on Systems, Man, and Cybernetics*, v. 9, n. 1, p. 62-66, 1979.
+- MEYER, F. Topographic distance and watershed lines. *Signal Processing*, v. 38, n. 1, p. 113-125, 1994.
+- BRADSKI, G. The OpenCV Library. *Dr. Dobb's Journal of Software Tools*, 2000.
 
----
+## Autores
 
-### Passo 6 — Desenhar o resultado na imagem
+- **Jhonny Almeida da Silva**
+- **João Gabriel de Passos Barbosa**
 
-```python
-img_resultado = img.copy()
-cv2.drawContours(img_resultado, [maior_contorno], -1, (0, 255, 0), 2)
-cv2.circle(img_resultado, (cx, cy), 5, (0, 0, 255), -1)
-
-cv2.putText(img_resultado, f"Area: {area:.1f} px2", (10, 30),
-            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
-cv2.putText(img_resultado, f"Perimetro: {perimetro:.1f} px", (10, 60),
-            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
-```
-
----
-
-### Passo 7 — Exibir/salvar o resultado
-
-```python
-cv2.imshow("Resultado", img_resultado)
-cv2.waitKey(0)
-cv2.destroyAllWindows()
-
-cv2.imwrite("resultado.jpg", img_resultado)
-```
-
----
-
-## Resumo do Pipeline
-
-```
-Imagem original
-   → escala de cinza
-   → suavização (Gaussian Blur)
-   → detecção de bordas (Canny → gradiente)
-   → extração de contorno (findContours)
-   → cálculo de área (contourArea → Teorema de Green)
-   → cálculo de perímetro (arcLength → integral de linha)
-   → cálculo de centroide (moments → integrais duplas)
-   → visualização do resultado
-```
-
----
-
-## Objetivo da aplicação
-
-O objetivo do projeto é criar um contador automático de células em imagens de microscopia, usando as bibliotecas OpenCV, NumPy e Matplotlib para identificar, separar e medir cada célula, aplicando conceitos de Cálculo III em uma ferramenta de código aberto para uso educacional.
+Docente responsável: Prof. Esp. Rodrigo Duarte de Oliveira Tolêdo. Ação de Extensão: *Aplicação do Cálculo como Ferramenta Computacional*, DACC/UNIR, 2026.2.
