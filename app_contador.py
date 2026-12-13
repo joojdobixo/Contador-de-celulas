@@ -43,6 +43,82 @@ def para_tk(img_bgr, caixa=PAINEL):
     return ImageTk.PhotoImage(pil)
 
 
+def carregar_fonte(tamanho):
+    """Procura uma fonte do sistema com acentos. Devolve (fonte, tem_acentos)."""
+    from PIL import ImageFont
+    for nome in ("segoeui.ttf", "arial.ttf", "DejaVuSans.ttf",
+                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                 "/System/Library/Fonts/Helvetica.ttc"):
+        try:
+            return ImageFont.truetype(nome, tamanho), True
+        except OSError:
+            continue
+    return ImageFont.load_default(size=tamanho), False
+
+
+def tira_acentos(texto):
+    import unicodedata
+    t = texto.replace("²", "2")
+    return "".join(c for c in unicodedata.normalize("NFD", t) if unicodedata.category(c) != "Mn")
+
+
+def montar_painel(r, largura=520, altura=400, titulo_h=40):
+    """Monta uma imagem com as etapas: original, bordas, células preenchidas,
+    mapa de distâncias, resultado e histograma das áreas."""
+    from PIL import ImageDraw
+    fonte, acentos = carregar_fonte(22)
+    sem = (lambda t: t) if acentos else tira_acentos
+
+    def encaixa(rgb):
+        im = Image.fromarray(rgb)
+        im.thumbnail((largura, altura))
+        fundo = Image.new("RGB", (largura, altura), (255, 255, 255))
+        fundo.paste(im, ((largura - im.width) // 2, (altura - im.height) // 2))
+        return fundo
+
+    def gray_rgb(g):
+        return cv2.cvtColor(g, cv2.COLOR_GRAY2RGB)
+
+    d = r["distancia"]
+    d8 = np.uint8(255 * d / d.max()) if d.max() > 0 else np.uint8(d)
+    mapa = cv2.cvtColor(cv2.applyColorMap(d8, cv2.COLORMAP_JET), cv2.COLOR_BGR2RGB)
+
+    # histograma das áreas desenhado à mão
+    hist = Image.new("RGB", (largura, altura), (255, 255, 255))
+    areas = [c["area_px2"] for c in r["celulas"]]
+    dr = ImageDraw.Draw(hist)
+    if areas:
+        cont, lim = np.histogram(areas, bins=10)
+        base, topo, esq, dire = altura - 50, 30, 50, largura - 20
+        larg = (dire - esq) / len(cont)
+        for i, c in enumerate(cont):
+            h = (base - topo) * c / cont.max()
+            dr.rectangle([esq + i * larg + 2, base - h, esq + (i + 1) * larg - 2, base],
+                         fill=(70, 130, 180), outline=(0, 0, 0))
+        dr.line([esq, base, dire, base], fill=(0, 0, 0))
+        dr.line([esq, topo, esq, base], fill=(0, 0, 0))
+        dr.text((esq, base + 8), f"{lim[0]:.0f}", fill=(0, 0, 0), font=fonte)
+        dr.text((dire - 110, base + 8), sem(f"{lim[-1]:.0f} px²"), fill=(0, 0, 0), font=fonte)
+        dr.text((4, topo - 6), f"{cont.max()}", fill=(0, 0, 0), font=fonte)
+
+    n = r["estatisticas"]["num_celulas"]
+    itens = [
+        ("1. Original", encaixa(cv2.cvtColor(r["original"], cv2.COLOR_BGR2RGB))),
+        ("2. Bordas (Canny automático)", encaixa(gray_rgb(r["bordas"]))),
+        ("3. Células preenchidas", encaixa(gray_rgb(r["mascara"]))),
+        ("4. Mapa de distâncias", encaixa(mapa)),
+        (f"5. Resultado: {n} células", encaixa(cv2.cvtColor(r["saida"], cv2.COLOR_BGR2RGB))),
+        ("6. Histograma das áreas", hist),
+    ]
+    tela = Image.new("RGB", (3 * largura, 2 * (altura + titulo_h)), (255, 255, 255))
+    dt = ImageDraw.Draw(tela)
+    for k, (tit, im) in enumerate(itens):
+        x, y = (k % 3) * largura, (k // 3) * (altura + titulo_h)
+        dt.text((x + 10, y + 8), sem(tit), fill=(15, 27, 45), font=fonte)
+        tela.paste(im, (x, y + titulo_h))
+    return tela
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -50,12 +126,14 @@ class App(tk.Tk):
         self.geometry("1320x740")
         self.img = None
         self.resultado = None
+        self.ultimo = None
 
         topo = ttk.Frame(self, padding=8)
         topo.pack(fill="x")
         ttk.Button(topo, text="Abrir imagem…", command=self.abrir).pack(side="left")
         ttk.Button(topo, text="Contar células", command=self.contar).pack(side="left", padx=6)
         ttk.Button(topo, text="Salvar resultado…", command=self.salvar).pack(side="left")
+        ttk.Button(topo, text="Ver etapas", command=self.etapas).pack(side="left", padx=6)
         self.status = ttk.Label(topo, text="Abra uma imagem para começar.")
         self.status.pack(side="left", padx=16)
 
@@ -106,6 +184,7 @@ class App(tk.Tk):
             messagebox.showerror("Erro", f"Não foi possível abrir a imagem.\n{e}")
             return
         self.resultado = None
+        self.ultimo = None
         self._foto_orig = para_tk(self.img)
         self.lbl_orig.config(image=self._foto_orig, text="")
         self.lbl_res.config(image="", text="Resultado")
@@ -130,6 +209,7 @@ class App(tk.Tk):
             self.status.config(text="Erro.")
             return
         self.resultado = r["saida"]
+        self.ultimo = r
         self._foto_res = para_tk(self.resultado)
         self.lbl_res.config(image=self._foto_res, text="")
         e = r["estatisticas"]
@@ -137,6 +217,27 @@ class App(tk.Tk):
         self.info.config(text=(
             f"Células: {e['num_celulas']}   |   Área média: {e['area_media_px2']:.0f} px²   |   "
             f"Mín/Máx: {e['area_min_px2']:.0f} / {e['area_max_px2']:.0f} px²"))
+
+    def etapas(self):
+        if self.ultimo is None:
+            messagebox.showinfo("Aviso", "Conte as células antes de ver as etapas.")
+            return
+        painel_img = montar_painel(self.ultimo)
+        janela = tk.Toplevel(self)
+        janela.title("Etapas do processamento")
+        vis = painel_img.copy()
+        vis.thumbnail((self.winfo_screenwidth() - 80, self.winfo_screenheight() - 160))
+        janela._foto = ImageTk.PhotoImage(vis)
+        ttk.Label(janela, image=janela._foto).pack(padx=8, pady=8)
+
+        def salvar_painel():
+            caminho = filedialog.asksaveasfilename(
+                parent=janela, defaultextension=".png", initialfile="etapas_contagem.png",
+                filetypes=[("PNG", "*.png")])
+            if caminho:
+                painel_img.save(caminho)
+
+        ttk.Button(janela, text="Salvar painel…", command=salvar_painel).pack(pady=(0, 10))
 
     def salvar(self):
         if self.resultado is None:
